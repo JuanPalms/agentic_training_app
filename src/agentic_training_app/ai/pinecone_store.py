@@ -71,6 +71,59 @@ def upsert_recipe_vector(
     index.upsert(vectors=[{"id": vector_id, "values": embedding, "metadata": metadata}], namespace=namespace)
 
 
+def upsert_vector(
+    index: VectorIndex,
+    namespace: str,
+    vector_id: str,
+    embedding: list[float],
+    metadata: dict,
+) -> None:
+    """Namespace-agnostic upsert-by-id. Same semantics as
+    `upsert_recipe_vector` (idempotent by `vector_id`) but with a generic name,
+    used by the training-science ingestion pipeline (`ingest_training_science`)
+    which upserts evidence passages, not recipes."""
+
+    index.upsert(vectors=[{"id": vector_id, "values": embedding, "metadata": metadata}], namespace=namespace)
+
+
+def _normalize_matches(response: Any) -> list[dict]:
+    matches = getattr(response, "matches", None)
+    if matches is None and isinstance(response, dict):
+        matches = response.get("matches", [])
+    result = []
+    for m in matches or []:
+        if isinstance(m, dict):
+            result.append({"id": m.get("id"), "score": m.get("score"), "metadata": m.get("metadata") or {}})
+        else:
+            result.append(
+                {"id": getattr(m, "id", None), "score": getattr(m, "score", None), "metadata": getattr(m, "metadata", None) or {}}
+            )
+    return result
+
+
+def query_vectors(
+    index: VectorIndex,
+    namespace: str,
+    query_embedding: list[float],
+    top_k: int,
+    metadata_filter: dict | None = None,
+) -> list[dict]:
+    """Namespace-agnostic query with an optional raw Pinecone metadata filter
+    (e.g. `{"dimension": {"$eq": "reps_rest"}}`), used by the evidence-card
+    builder to pull training-science passages by topic. Returns the same
+    normalized (id, score, metadata) dicts as `query_recipes`."""
+
+    kwargs: dict = {
+        "vector": query_embedding,
+        "top_k": top_k,
+        "namespace": namespace,
+        "include_metadata": True,
+    }
+    if metadata_filter:
+        kwargs["filter"] = metadata_filter
+    return _normalize_matches(index.query(**kwargs))
+
+
 def query_recipes(
     index: VectorIndex,
     namespace: str,

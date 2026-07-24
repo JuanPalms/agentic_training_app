@@ -12,6 +12,7 @@ import pytest
 from agentic_training_app.api.goals import get_meal_planner_fn, get_workout_agent_fn
 from agentic_training_app.main import app
 from agentic_training_app.schemas.contracts import (
+    EvidenceCitation,
     MealPlanResult,
     MealResult,
     WorkoutExerciseResult,
@@ -26,6 +27,7 @@ VALID_GOAL_PAYLOAD = {
     "equipment_available": "gym_basico",
     "experience_level": "intermedio",
     "meal_days": 5,
+    "wants_snack": False,
     "cuisine_preferences": ["mexican", "japanese"],
     "current_weight_kg": 80.0,
     "height_cm": 175.0,
@@ -63,6 +65,8 @@ def make_meal_result(days_count: int = 5) -> MealPlanResult:
         MealResult(
             day_index=day,
             slot="lunch",
+            recipe_catalog_nombre=f"Catalog recipe {day}",
+            is_generated=True,
             pinecone_id=f"rec-{day}",
             source_cookbook="mexican_and_japanese.pdf",
             name=f"Test recipe {day}",
@@ -162,8 +166,49 @@ def test_create_goal_meal_recipe_traceable_to_source(client):
     response = client.post("/goals", json=VALID_GOAL_PAYLOAD)
     body = response.json()
     for meal in body["meal_plan"]["meals"]:
+        assert meal["recipe_catalog_nombre"]
+        assert meal["is_generated"] is True
         assert meal["recipe"]["pinecone_id"]
         assert meal["recipe"]["nutrition_source"] == "llm_estimated"
+
+
+def test_create_goal_rejects_missing_wants_snack(client):
+    payload = {k: v for k, v in VALID_GOAL_PAYLOAD.items() if k != "wants_snack"}
+    response = client.post("/goals", json=payload)
+    assert response.status_code == 422
+
+
+def test_create_goal_persists_wants_snack_true(client):
+    payload = {**VALID_GOAL_PAYLOAD, "wants_snack": True}
+    response = client.post("/goals", json=payload)
+    assert response.status_code == 201
+    assert response.json()["wants_snack"] is True
+
+
+def test_create_goal_persists_wants_snack_false(client):
+    payload = {**VALID_GOAL_PAYLOAD, "wants_snack": False}
+    response = client.post("/goals", json=payload)
+    assert response.status_code == 201
+    assert response.json()["wants_snack"] is False
+
+
+def test_create_goal_meal_recipe_optional_pinecone_id_does_not_fail(client):
+    """AC19: a recipe's pinecone_id/source_cookbook absence must never fail
+    traceability - recipe_catalog_nombre/is_generated are the only mandatory
+    fields."""
+    meal_result = make_meal_result(days_count=1)
+    meal_result.meals[0].pinecone_id = None
+    meal_result.meals[0].source_cookbook = None
+    app.dependency_overrides[get_meal_planner_fn] = lambda: (lambda goal_data: meal_result)
+
+    payload = {**VALID_GOAL_PAYLOAD, "meal_days": 1}
+    response = client.post("/goals", json=payload)
+    assert response.status_code == 201
+    body = response.json()
+    meal = body["meal_plan"]["meals"][0]
+    assert meal["recipe_catalog_nombre"]
+    assert meal["is_generated"] is True
+    assert meal["recipe"]["pinecone_id"] is None
 
 
 def test_create_goal_rejects_target_amount_field(client):
@@ -195,6 +240,7 @@ def test_create_goal_rejects_missing_required_field(client):
     for missing_field in (
         "days_per_week_available",
         "meal_days",
+        "wants_snack",
         "activity_level",
         "session_duration_minutes",
         "equipment_available",
@@ -261,6 +307,30 @@ def test_meal_planner_exception_surfaces_as_502(client):
     assert response.status_code == 502
 
 
+def test_recipe_corpus_empty_error_surfaces_specific_message(client):
+    from agentic_training_app.ai.meal_planner import RecipeCorpusEmptyError
+
+    def _boom(goal_data):
+        raise RecipeCorpusEmptyError("no recipes ingested yet for namespace recipe-corpus")
+
+    app.dependency_overrides[get_meal_planner_fn] = lambda: _boom
+    response = client.post("/goals", json=VALID_GOAL_PAYLOAD)
+    assert response.status_code == 502
+    assert "no recipes ingested yet" in response.json()["detail"]
+
+
+def test_workout_generation_error_surfaces_specific_message(client):
+    from agentic_training_app.ai.workout_agent import WorkoutGenerationError
+
+    def _boom(goal_data):
+        raise WorkoutGenerationError("no valid exercises for this equipment/level combination")
+
+    app.dependency_overrides[get_workout_agent_fn] = lambda: _boom
+    response = client.post("/goals", json=VALID_GOAL_PAYLOAD)
+    assert response.status_code == 502
+    assert "no valid exercises" in response.json()["detail"]
+
+
 def test_get_goal_not_found_returns_404(client):
     response = client.get("/goals/999999")
     assert response.status_code == 404
@@ -310,3 +380,110 @@ def test_no_auth_required(client):
     # missing goal should 404, not 401/403.
     response = client.get("/goals/1")
     assert response.status_code == 404
+
+
+def _same_recipe_two_days_plan() -> MealPlanResult:
+    """Two meals in one plan that share the same (name, cuisine) - the base
+    catalog recipe served twice - but were adapted independently, so they
+    carry DIFFERENT per-slot ingredients and prep. Exercises the fix that
+    stores the adapted list + prep on the per-slot Meal row rather than the
+    deduped Recipe row."""
+    base = "pollo, jitomate, cebolla, chipotle, tostadas"
+    meals = [
+        MealResult(
+            day_index=1,
+            slot="comida",
+            recipe_catalog_nombre="Tinga de pollo",
+            is_generated=True,
+            name="Tinga de pollo",
+            cuisine="mexican",
+            base_kcal=450.0,
+            nutrition_source="catalog_reference_estimate",
+            ingredients_summary="150g pollo, 100g jitomate, 40g cebolla, 15g chipotle, 60g tostadas",
+            base_ingredients_summary=base,
+            prep_text="Deshebrar el pollo y guisar con jitomate y chipotle (día 1).",
+            adapted_kcal=450.0,
+        ),
+        MealResult(
+            day_index=2,
+            slot="comida",
+            recipe_catalog_nombre="Tinga de pollo",
+            is_generated=True,
+            name="Tinga de pollo",
+            cuisine="mexican",
+            base_kcal=450.0,
+            nutrition_source="catalog_reference_estimate",
+            ingredients_summary="180g pollo, 120g jitomate, 50g cebolla, 20g chipotle, 80g tostadas",
+            base_ingredients_summary=base,
+            prep_text="Deshebrar el pollo y guisar con jitomate y chipotle (día 2, porción mayor).",
+            adapted_kcal=520.0,
+        ),
+    ]
+    return MealPlanResult(
+        days_count=2,
+        computed_tdee_kcal=2500.0,
+        computed_target_kcal=2000.0,
+        computed_protein_target_g=160.0,
+        target_protein_g_per_day=160.0,
+        meals=meals,
+    )
+
+
+def test_meal_read_exposes_per_slot_ingredients_and_prep(client):
+    app.dependency_overrides[get_meal_planner_fn] = lambda: (lambda goal_data: _same_recipe_two_days_plan())
+    payload = {**VALID_GOAL_PAYLOAD, "meal_days": 2}
+
+    response = client.post("/goals", json=payload)
+    assert response.status_code == 201
+    meals = sorted(response.json()["meal_plan"]["meals"], key=lambda m: m["day_index"])
+    assert len(meals) == 2
+
+    # Bug #2: prep steps now surface per meal, distinct per day.
+    assert "día 1" in meals[0]["prep_text"]
+    assert "día 2" in meals[1]["prep_text"]
+
+    # Bug #1: each meal keeps its OWN adapted ingredient list - the two
+    # servings of the same base recipe are NOT collapsed onto one shared row.
+    assert meals[0]["ingredients_summary"] == "150g pollo, 100g jitomate, 40g cebolla, 15g chipotle, 60g tostadas"
+    assert meals[1]["ingredients_summary"] == "180g pollo, 120g jitomate, 50g cebolla, 20g chipotle, 80g tostadas"
+    assert meals[0]["ingredients_summary"] != meals[1]["ingredients_summary"]
+
+    # The shared Recipe row carries the base (dedup-safe) list, same for both.
+    assert meals[0]["recipe"]["ingredients_summary"] == "pollo, jitomate, cebolla, chipotle, tostadas"
+    assert meals[1]["recipe"]["ingredients_summary"] == "pollo, jitomate, cebolla, chipotle, tostadas"
+
+
+def _workout_result_with_evidence() -> WorkoutPlanResult:
+    base = make_workout_result()
+    base.evidence_sources = [
+        EvidenceCitation(
+            id="hipertrofia-rango-reps-carga",
+            dimension="reps_rest",
+            afirmacion="Para hipertrofia, 6-12 reps con carga moderada-alta...",
+            titulo="Strength and Hypertrophy Adaptations...",
+            autores="Schoenfeld BJ, Grgic J, Ogborn D, Krieger JW",
+            anio=2017,
+            fuente="Journal of Strength and Conditioning Research",
+            doi="10.1519/JSC.0000000000002200",
+        )
+    ]
+    return base
+
+
+def test_workout_plan_read_exposes_evidence_sources(client):
+    app.dependency_overrides[get_workout_agent_fn] = lambda: (lambda goal_data: _workout_result_with_evidence())
+
+    response = client.post("/goals", json=VALID_GOAL_PAYLOAD)
+    assert response.status_code == 201
+    sources = response.json()["workout_plan"]["evidence_sources"]
+    assert len(sources) == 1
+    assert sources[0]["id"] == "hipertrofia-rango-reps-carga"
+    assert sources[0]["doi"] == "10.1519/JSC.0000000000002200"
+    assert sources[0]["dimension"] == "reps_rest"
+
+
+def test_workout_plan_evidence_sources_empty_when_none(client):
+    # Default make_workout_result() carries no evidence -> API returns [].
+    response = client.post("/goals", json=VALID_GOAL_PAYLOAD)
+    assert response.status_code == 201
+    assert response.json()["workout_plan"]["evidence_sources"] == []

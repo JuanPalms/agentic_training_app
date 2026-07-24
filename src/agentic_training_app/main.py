@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from sqlmodel import Session
 
 from agentic_training_app.api.goals import router as goals_router
+from agentic_training_app.api.recipe_catalog import router as recipe_catalog_router
 from agentic_training_app.catalog_sync import sync_catalog
 from agentic_training_app.config.settings import settings
 from agentic_training_app.db import engine, init_db
@@ -43,6 +44,7 @@ app = FastAPI(
 )
 
 app.include_router(goals_router)
+app.include_router(recipe_catalog_router)
 
 
 @app.get("/health")

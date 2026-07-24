@@ -32,6 +32,7 @@ def get_chat_model(settings: AISettings | None = None) -> ChatBedrock:
         model_id=settings.bedrock_chat_model_id,
         region_name=settings.aws_region,
         model_kwargs={"temperature": settings.bedrock_chat_temperature},
+        max_tokens=2048,
     )
 
 

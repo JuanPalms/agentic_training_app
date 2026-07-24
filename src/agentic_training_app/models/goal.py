@@ -78,6 +78,7 @@ class Goal(SQLModel, table=True):
     equipment_available: EquipmentLevel
     experience_level: ExperienceLevel
     meal_days: int
+    wants_snack: bool
     cuisine_preferences: list[str] = Field(sa_column=Column(JSON))
 
     current_weight_kg: float

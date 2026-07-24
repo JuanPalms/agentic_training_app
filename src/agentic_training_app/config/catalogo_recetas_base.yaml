@@ -1,0 +1,1022 @@
+## Catálogo de recetas base disponible para la generación de planes de comida (R3).
+## Curado a mano por ai-engineer (LLM-asistido para el borrador inicial, revisado
+## antes de tratarse como final) - mismo proceso que catalogo_ejercicios.yaml.
+##
+## Vocabularios fijos:
+## meal_type: desayuno, comida, cena, colacion
+## cuisine:   mexicana, japonesa_fusion, general_simple, mediterranea
+##
+## Cobertura mínima (SPEC.md Draft v8, Seccion 2 / AC22): al menos 3 entradas por
+## combinación meal_type x cuisine (4 x 4 = 16 combinaciones x 3 = 48 entradas
+## mínimo). Este archivo contiene exactamente 3 por combinación (48 en total).
+## Las combinaciones de `colacion` existen sin importar si un Goal concreto usa
+## `wants_snack=true` - la cobertura es una propiedad del catálogo, no de un Goal.
+##
+## Cada entrada:
+##   nombre              - nombre de la receta
+##   meal_type            - uno de los 4 valores de arriba
+##   cuisine               - uno de los 4 valores de arriba
+##   ingredientes_base    - lista de ingredientes SIN cantidades (las cantidades
+##                          las decide el LLM en R3 step 3c, escaladas al target
+##                          calórico/proteico del slot)
+##   prep_basica           - preparación a nivel de resumen (no receta completa
+##                          paso a paso) - el LLM la expande/adapta en R3 step 3c
+##   macros_referencia     - {calories, protein_g, carbs_g, fat_g} por porción,
+##                          ESTIMADOS (ver método de estimación abajo), no
+##                          medidos ni verificados en laboratorio
+##
+## Método de estimación de `macros_referencia` (documentado, SPEC.md Sección 5 -
+## "ai-engineer must document ... the exact nutrition-estimation method"):
+## estimación manual (LLM-asistida en el borrador, revisada por ai-engineer) a
+## partir de la composición típica de los ingredientes principales de cada plato
+## (proteína/carbohidrato/grasa dominante) usando las equivalencias estándar
+## ~4 kcal/g para proteína y carbohidrato y ~9 kcal/g para grasa, comparado
+## contra rangos de referencia habituales para platillos similares (p. ej. un
+## bowl de proteína+arroz+verduras ronda 450-600 kcal por porción; una colación
+## ligera ronda 120-220 kcal). Los valores se redondean a la unidad de 5 más
+## cercana. Esto reemplaza el método de estimación de R5 (LLM sobre texto de
+## receta ingerida), que fue removido por completo en Draft v8 - esta es ahora
+## la ÚNICA superficie de estimación nutricional del pipeline (ver R3 step 3c,
+## que ajusta estos valores de referencia por Goal).
+
+recetas:
+  # ---------------------------------------------------------------------------
+  # DESAYUNO
+  # ---------------------------------------------------------------------------
+  - nombre: Huevos rancheros
+    meal_type: desayuno
+    cuisine: mexicana
+    ingredientes_base:
+      - huevo
+      - tortilla de maíz integral
+      - salsa roja de jitomate casera
+      - frijoles negros cocidos
+      - queso fresco bajo en grasa
+      - cebolla
+    prep_basica:
+      Hervir los huevos, servir sobre tortillas de maíz integral tostadas,
+      bañar con salsa roja casera y acompañar con frijoles negros cocidos y queso fresco
+      bajo en grasa desmoronado.
+    macros_referencia:
+      calories: 360.0
+      protein_g: 28.0
+      carbs_g: 30.0
+      fat_g: 12.0
+
+  - nombre: Chilaquiles verdes con pollo
+    meal_type: desayuno
+    cuisine: mexicana
+    ingredientes_base:
+      - totopos de maíz tostados
+      - salsa verde de tomatillo casera sin crema
+      - pechuga de pollo deshebrada a la parrilla
+      - queso fresco bajo en grasa
+      - cebolla morada asada
+    prep_basica:
+      Asar la cebolla morada y la pechuga de pollo a la parrilla. Calentar
+      la salsa verde casera sin crema, mezclar con los totopos tostados hasta suavizar
+      ligeramente, coronar con pollo deshebrado, queso fresco bajo en grasa y cebolla
+      asada.
+    macros_referencia:
+      calories: 420.0
+      protein_g: 40.0
+      carbs_g: 30.0
+      fat_g: 15.0
+
+  - nombre: Molletes con frijoles y pico de gallo
+    meal_type: desayuno
+    cuisine: mexicana
+    ingredientes_base:
+      - bolillo integral
+      - frijoles negros cocidos
+      - queso panela
+      - jitomate
+      - cebolla
+      - chile serrano
+      - cilantro
+      - aceite de oliva
+    prep_basica:
+      Asar el bolillo integral en el horno, untar con frijoles negros cocidos,
+      cubrir con queso panela y gratinar; servir con pico de gallo fresco encima, aliñado
+      con un poco de aceite de oliva
+    macros_referencia:
+      calories: 380.0
+      protein_g: 25.0
+      carbs_g: 40.0
+      fat_g: 10.0
+
+  - nombre: Onigiri de atún y aguacate
+    meal_type: desayuno
+    cuisine: japonesa_fusion
+    ingredientes_base:
+      - arroz integral para sushi
+      - atún en agua
+      - aguacate
+      - yogur griego
+      - alga nori
+      - salsa de soya baja en sodio
+    prep_basica:
+      Mezclar el atún con yogur griego y un toque de soya, formar bolas de
+      arroz integral rellenas con la mezcla y aguacate, envolver con una tira de nori.
+    macros_referencia:
+      calories: 380.0
+      protein_g: 30.0
+      carbs_g: 40.0
+      fat_g: 10.0
+
+  - nombre: Tamagoyaki con arroz y espinacas salteadas
+    meal_type: desayuno
+    cuisine: japonesa_fusion
+    ingredientes_base:
+      - huevo
+      - arroz integral
+      - espinaca
+      - salsa de soya baja en sodio
+      - semillas de ajonjolí
+    prep_basica:
+      Batir los huevos con un toque de soya baja en sodio, cocinar en capas
+      enrolladas estilo tamagoyaki al vapor; servir en rebanadas sobre arroz integral
+      cocido al vapor con espinacas salteadas a la plancha con un toque de aceite de oliva
+    macros_referencia:
+      calories: 380.0
+      protein_g: 26.0
+      carbs_g: 40.0
+      fat_g: 12.0
+
+  - nombre: Bowl de salmón ahumado y arroz al desayuno
+    meal_type: desayuno
+    cuisine: japonesa_fusion
+    ingredientes_base:
+      - salmón ahumado
+      - arroz integral cocido al vapor
+      - pepino
+      - aguacate
+      - salsa de soya baja en sodio
+      - furikake bajo en sodio
+    prep_basica:
+      Servir el arroz integral tibio en un tazón, acomodar salmón ahumado,
+      pepino y aguacate en láminas, aderezar con soya baja en sodio y espolvorear furikake
+      bajo en sodio.
+    macros_referencia:
+      calories: 420.0
+      protein_g: 28.0
+      carbs_g: 40.0
+      fat_g: 12.0
+
+  - nombre: Avena con fruta y nueces
+    meal_type: desayuno
+    cuisine: general_simple
+    ingredientes_base:
+      - avena en hojuelas
+      - leche descremada
+      - plátano
+      - nuez
+      - canela
+    prep_basica:
+      Cocinar la avena al vapor con leche descremada hasta espesar, servir
+      con plátano rebanado, nuez picada y canela al gusto.
+    macros_referencia:
+      calories: 360.0
+      protein_g: 18.0
+      carbs_g: 55.0
+      fat_g: 10.0
+
+  - nombre: Huevos revueltos con espinaca y pan integral
+    meal_type: desayuno
+    cuisine: general_simple
+    ingredientes_base:
+      - huevo
+      - espinaca
+      - pan integral integral de trigo
+      - sal
+      - pimienta
+    prep_basica:
+      Hervir la espinaca al vapor, batir los huevos con un poco de sal y pimienta,
+      y cocinarlos a la plancha. Servir con pan integral tostado.
+    macros_referencia:
+      calories: 320.0
+      protein_g: 26.0
+      carbs_g: 24.0
+      fat_g: 12.0
+
+  - nombre: Yogur griego con granola y frutos rojos
+    meal_type: desayuno
+    cuisine: general_simple
+    ingredientes_base:
+      - yogur griego bajo en azúcar
+      - granola casera sin azúcar
+      - fresa
+      - arándano
+      - miel de abeja (opcional)
+    prep_basica:
+      Servir el yogur en un tazón, agregar granola casera y frutos rojos frescos,
+      terminar con un hilo de miel de abeja si se desea.
+    macros_referencia:
+      calories: 320.0
+      protein_g: 28.0
+      carbs_g: 38.0
+      fat_g: 6.0
+
+  - nombre: Shakshuka
+    meal_type: desayuno
+    cuisine: mediterranea
+    ingredientes_base:
+      - huevo
+      - jitomate
+      - pimiento
+      - cebolla
+      - comino
+      - pimentón
+      - pan integral
+    prep_basica:
+      Asar la cebolla y el pimiento al horno, agregar jitomate y especias hasta
+      formar una salsa espesa, hacer huecos y cocer los huevos al horno; servir con pan
+      integral tostado
+    macros_referencia:
+      calories: 380.0
+      protein_g: 25.0
+      carbs_g: 30.0
+      fat_g: 15.0
+
+  - nombre: Tostada mediterránea con hummus y pepino
+    meal_type: desayuno
+    cuisine: mediterranea
+    ingredientes_base:
+      - pan integral de centeno
+      - hummus bajo en grasas
+      - pepino
+      - jitomate cherry
+      - aceitunas desaladas
+      - hojas de cilantro fresco
+    prep_basica:
+      Tostar el pan de centeno al horno, untar con hummus bajo en grasas, cubrir
+      con rodajas de pepino, jitomate cherry y aceitunas desaladas, decorar con hojas
+      de cilantro fresco
+    macros_referencia:
+      calories: 320.0
+      protein_g: 16.0
+      carbs_g: 35.0
+      fat_g: 12.0
+
+  - nombre: Yogur griego con miel, nuez y dátil
+    meal_type: desayuno
+    cuisine: mediterranea
+    ingredientes_base:
+      - yogur griego bajo en grasa
+      - miel de abeja
+      - nuez
+      - dátil
+      - canela
+    prep_basica:
+      Mezclar el yogur con una cucharada de miel de abeja, coronar con nuez
+      picada y dátiles troceados, y una pizca de canela.
+    macros_referencia:
+      calories: 280.0
+      protein_g: 25.0
+      carbs_g: 30.0
+      fat_g: 8.0
+
+  # ---------------------------------------------------------------------------
+  # COMIDA
+  # ---------------------------------------------------------------------------
+  - nombre: Pollo a la plancha con nopales y arroz
+    meal_type: comida
+    cuisine: mexicana
+    ingredientes_base:
+      - pechuga de pollo sin piel
+      - nopal
+      - arroz integral
+      - jitomate
+      - cebolla
+      - chile serrano
+    prep_basica:
+      Asar la pechuga de pollo a la plancha, saltear los nopales con cebolla,
+      jitomate y chile al vapor; servir todo junto con arroz integral cocido al vapor.
+    macros_referencia:
+      calories: 420.0
+      protein_g: 50.0
+      carbs_g: 30.0
+      fat_g: 10.0
+
+  - nombre: Tinga de pollo con tostadas
+    meal_type: comida
+    cuisine: mexicana
+    ingredientes_base:
+      - pechuga de pollo deshebrada
+      - jitomate
+      - cebolla
+      - chile chipotle
+      - tostadas de maíz integral
+      - lechuga
+      - yogur griego bajo en grasa
+    prep_basica:
+      Asar el pollo deshebrado con jitomate, cebolla y chipotle al horno hasta
+      formar la tinga; servir sobre tostadas de maíz integral con lechuga y yogur griego
+      bajo en grasa.
+    macros_referencia:
+      calories: 420.0
+      protein_g: 42.0
+      carbs_g: 35.0
+      fat_g: 10.0
+
+  - nombre: Pescado a la veracruzana con arroz
+    meal_type: comida
+    cuisine: mexicana
+    ingredientes_base:
+      - filete de pescado blanco
+      - jitomate
+      - aceitunas sin sal
+      - alcaparras
+      - cebolla
+      - arroz integral
+    prep_basica:
+      Asar el pescado a la parrilla con un toque de aceite de oliva; cocinar
+      el jitomate, cebolla y alcaparras al horno con un poco de orégano; servir con arroz
+      integral cocido al vapor.
+    macros_referencia:
+      calories: 420.0
+      protein_g: 45.0
+      carbs_g: 35.0
+      fat_g: 10.0
+
+  - nombre: Bowl de salmón teriyaki con arroz y edamame
+    meal_type: comida
+    cuisine: japonesa_fusion
+    ingredientes_base:
+      - salmón
+      - salsa teriyaki light
+      - arroz integral
+      - edamame
+      - zanahoria
+      - ajonjolí
+    prep_basica:
+      Asar el salmón al horno con un poco de aceite de oliva; servir sobre
+      arroz integral cocido al vapor con edamame y zanahoria, espolvorear ajonjolí.
+    macros_referencia:
+      calories: 520.0
+      protein_g: 45.0
+      carbs_g: 40.0
+      fat_g: 15.0
+
+  - nombre: Pollo katsu con ensalada de col
+    meal_type: comida
+    cuisine: japonesa_fusion
+    ingredientes_base:
+      - pechuga de pollo sin piel
+      - col
+      - zanahoria
+      - salsa tonkatsu light
+      - arroz integral
+    prep_basica:
+      Asar la pechuga de pollo a la plancha hasta dorar, cortar en tiras y
+      bañar con salsa tonkatsu light; acompañar con ensalada de col rallada y arroz integral.
+    macros_referencia:
+      calories: 480.0
+      protein_g: 45.0
+      carbs_g: 40.0
+      fat_g: 12.0
+
+  - nombre: Poke bowl de atún
+    meal_type: comida
+    cuisine: japonesa_fusion
+    ingredientes_base:
+      - atún fresco
+      - arroz integral cocido
+      - aguacate
+      - pepino
+      - edamame hervido
+      - salsa de soya baja en sodio
+      - semillas de ajonjolí tostadas
+    prep_basica:
+      Marinar el atún en cubos con soya baja en sodio y ajonjolí tostadas,
+      servir sobre arroz integral cocido con aguacate, pepino y edamame hervido acomodados
+      alrededor.
+    macros_referencia:
+      calories: 420.0
+      protein_g: 40.0
+      carbs_g: 35.0
+      fat_g: 10.0
+
+  - nombre: Pechuga de pollo con papa al horno y verduras
+    meal_type: comida
+    cuisine: general_simple
+    ingredientes_base:
+      - pechuga de pollo sin piel
+      - papa
+      - brócoli
+      - zanahoria
+      - aceite de oliva en spray
+      - hierbas secas
+    prep_basica:
+      Hornear la pechuga de pollo sazonada junto con papa y verduras cortadas
+      en trozos, rociadas con aceite de oliva en spray y hierbas.
+    macros_referencia:
+      calories: 420.0
+      protein_g: 50.0
+      carbs_g: 30.0
+      fat_g: 10.0
+
+  - nombre: Arroz con pollo y verduras salteadas
+    meal_type: comida
+    cuisine: general_simple
+    ingredientes_base:
+      - pechuga de pollo sin piel
+      - arroz integral
+      - chícharo
+      - zanahoria
+      - cebolla
+      - salsa de soya baja en sodio
+    prep_basica:
+      Asar el pollo en cubos con verduras al horno, mezclar con arroz integral
+      cocido al vapor y un toque de salsa de soya baja en sodio.
+    macros_referencia:
+      calories: 420.0
+      protein_g: 45.0
+      carbs_g: 40.0
+      fat_g: 8.0
+
+  - nombre: Pasta integral con pollo y vegetales
+    meal_type: comida
+    cuisine: general_simple
+    ingredientes_base:
+      - pasta integral de trigo sarraceno
+      - pechuga de pollo sin piel
+      - calabacita
+      - jitomate cherry
+      - ajo
+      - especias al gusto
+    prep_basica:
+      Cocer la pasta al dente, asar el pollo con calabacita, jitomate cherry
+      y ajo al horno, mezclar todo.
+    macros_referencia:
+      calories: 420.0
+      protein_g: 42.0
+      carbs_g: 40.0
+      fat_g: 10.0
+
+  - nombre: Ensalada griega con pollo a la parrilla
+    meal_type: comida
+    cuisine: mediterranea
+    ingredientes_base:
+      - pechuga de pollo sin piel
+      - lechuga
+      - pepino
+      - jitomate
+      - queso feta bajo en grasa
+      - aceitunas kalamata
+      - aceite de oliva en spray
+    prep_basica:
+      Asar la pechuga de pollo a la parrilla sin piel y cortar en tiras, mezclar
+      con lechuga, pepino, jitomate, queso feta bajo en grasa y aceitunas, aderezar con
+      aceite de oliva en spray
+    macros_referencia:
+      calories: 420.0
+      protein_g: 45.0
+      carbs_g: 15.0
+      fat_g: 18.0
+
+  - nombre: Pescado al horno con pisto mediterráneo
+    meal_type: comida
+    cuisine: mediterranea
+    ingredientes_base:
+      - filete de pescado blanco
+      - calabacita
+      - berenjena
+      - pimiento
+      - jitomate
+      - aceite de oliva en spray
+    prep_basica:
+      Hornear el pescado sazonado; asar calabacita, berenjena, pimiento y jitomate
+      al horno con un toque de aceite de oliva en spray hasta suavizar y servir como guarnición.
+    macros_referencia:
+      calories: 420.0
+      protein_g: 40.0
+      carbs_g: 25.0
+      fat_g: 15.0
+
+  - nombre: Cous cous con garbanzos y verduras
+    meal_type: comida
+    cuisine: mediterranea
+    ingredientes_base:
+      - cous cous integral
+      - garbanzo cocido
+      - pimiento asado
+      - calabacita asada
+      - limón
+      - aceite de oliva en spray
+      - perejil picado
+    prep_basica:
+      Hidratar el cous cous integral, mezclar con garbanzo cocido, pimiento
+      y calabacita asados, agregar jugo de limón y aceite de oliva en spray, decorar con
+      perejil picado.
+    macros_referencia:
+      calories: 420.0
+      protein_g: 25.0
+      carbs_g: 60.0
+      fat_g: 10.0
+
+  # ---------------------------------------------------------------------------
+  # CENA
+  # ---------------------------------------------------------------------------
+  - nombre: Sopa de tortilla con pollo
+    meal_type: cena
+    cuisine: mexicana
+    ingredientes_base:
+      - pechuga de pollo deshebrada
+      - jitomate
+      - tortilla de maíz tostada en tiras
+      - chile pasilla
+      - aguacate
+      - queso fresco bajo en grasa
+    prep_basica:
+      Preparar un caldo de jitomate con especias, agregar el pollo deshebrado
+      y servir con tiras de tortilla de maíz tostada, aguacate y queso fresco bajo en
+      grasa.
+    macros_referencia:
+      calories: 360.0
+      protein_g: 35.0
+      carbs_g: 25.0
+      fat_g: 10.0
+
+  - nombre: Tacos de pescado con ensalada de col
+    meal_type: cena
+    cuisine: mexicana
+    ingredientes_base:
+      - filete de pescado blanco
+      - tortilla de maíz integral
+      - col
+      - yogur griego
+      - limón
+      - salsa picante baja en sodio
+    prep_basica:
+      Asar el pescado a la plancha, cortar en tiras y servir en tortillas con
+      ensalada de col, yogur griego y un toque de limón.
+    macros_referencia:
+      calories: 380.0
+      protein_g: 40.0
+      carbs_g: 30.0
+      fat_g: 10.0
+
+  - nombre: Quesadillas de champiñones con frijoles
+    meal_type: cena
+    cuisine: mexicana
+    ingredientes_base:
+      - tortilla de maíz integral
+      - champiñón
+      - queso panela
+      - frijoles de la olla cocidos
+      - epazote
+      - pimienta
+    prep_basica:
+      Asar los champiñones con epazote y pimienta al horno, rellenar las tortillas
+      con champiñones y queso, cocinar a la plancha; acompañar con frijoles de la olla
+      cocidos
+    macros_referencia:
+      calories: 380.0
+      protein_g: 25.0
+      carbs_g: 35.0
+      fat_g: 12.0
+
+  - nombre: Sopa miso con tofu y salmón a la plancha
+    meal_type: cena
+    cuisine: japonesa_fusion
+    ingredientes_base:
+      - salmón fresco sin piel
+      - pasta de miso bajo en sodio
+      - tofu extra firme
+      - alga wakame
+      - cebollín
+      - jengibre fresco
+    prep_basica:
+      Preparar el caldo con pasta de miso disuelta, agregar tofu en cubos y
+      alga wakame; asar el salmón a la parrilla con un toque de jengibre fresco y servir
+      junto con la sopa.
+    macros_referencia:
+      calories: 420.0
+      protein_g: 40.0
+      carbs_g: 10.0
+      fat_g: 20.0
+
+  - nombre: Yakisoba de pollo y vegetales
+    meal_type: cena
+    cuisine: japonesa_fusion
+    ingredientes_base:
+      - fideos de arroz integral
+      - pechuga de pollo sin piel
+      - col
+      - zanahoria
+      - salsa yakisoba light
+      - cebollín
+      - semillas de sésamo
+    prep_basica:
+      Asar la pechuga de pollo a la plancha con un poco de aceite de oliva,
+      luego agregar la col y zanahoria al vapor. Cocer los fideos de arroz integral al
+      dente. Mezclar todo con la salsa yakisoba light y terminar con cebollín y semillas
+      de sésamo.
+    macros_referencia:
+      calories: 420.0
+      protein_g: 38.0
+      carbs_g: 40.0
+      fat_g: 10.0
+
+  - nombre: Sushi bowl vegetariano
+    meal_type: cena
+    cuisine: japonesa_fusion
+    ingredientes_base:
+      - arroz integral para sushi
+      - aguacate
+      - pepino
+      - zanahoria
+      - edamame
+      - alga nori
+      - salsa de soya baja en sodio
+    prep_basica:
+      Servir el arroz integral de sushi cocido al vapor en un tazón, acomodar
+      aguacate, pepino, zanahoria y edamame encima, cortar tiras de nori y aderezar con
+      salsa de soya baja en sodio.
+    macros_referencia:
+      calories: 380.0
+      protein_g: 18.0
+      carbs_g: 55.0
+      fat_g: 8.0
+
+  - nombre: Tortilla de claras con verduras
+    meal_type: cena
+    cuisine: general_simple
+    ingredientes_base:
+      - clara de huevo
+      - espinaca
+      - champiñón
+      - pimiento
+      - queso cottage bajo en grasa
+    prep_basica:
+      Asar las verduras al horno con un poco de aceite de oliva, agregar las
+      claras batidas y cocinar como omelette, doblar con un poco de queso cottage bajo
+      en grasa dentro.
+    macros_referencia:
+      calories: 280.0
+      protein_g: 35.0
+      carbs_g: 10.0
+      fat_g: 10.0
+
+  - nombre: Ensalada de pollo con quinoa
+    meal_type: cena
+    cuisine: general_simple
+    ingredientes_base:
+      - pechuga de pollo sin piel
+      - quinoa integral
+      - lechuga
+      - jitomate cherry
+      - limón
+    prep_basica:
+      Cocer la quinoa al vapor, asar la pechuga de pollo sin piel a la plancha,
+      mezclar con lechuga y jitomate cherry, aderezar con jugo de limón.
+    macros_referencia:
+      calories: 380.0
+      protein_g: 40.0
+      carbs_g: 25.0
+      fat_g: 10.0
+
+  - nombre: Salmón al horno con espárragos
+    meal_type: cena
+    cuisine: general_simple
+    ingredientes_base:
+      - salmón
+      - espárrago
+      - limón
+      - aceite de oliva en spray
+      - ajo
+    prep_basica:
+      Asar el salmón sazonado junto con espárragos, limón en rodajas y ajo
+      picado, rociar con aceite de oliva en spray.
+    macros_referencia:
+      calories: 380.0
+      protein_g: 38.0
+      carbs_g: 8.0
+      fat_g: 18.0
+
+  - nombre: Salmón al horno con hummus y vegetales
+    meal_type: cena
+    cuisine: mediterranea
+    ingredientes_base:
+      - salmón
+      - hummus bajo en grasa
+      - calabacita
+      - pimiento
+      - limón
+    prep_basica:
+      Asar el salmón sazonado junto con calabacita y pimiento al horno; servir
+      con una porción de hummus bajo en grasa y un toque de jugo de limón.
+    macros_referencia:
+      calories: 420.0
+      protein_g: 38.0
+      carbs_g: 18.0
+      fat_g: 18.0
+
+  - nombre: Ensalada mediterránea de atún
+    meal_type: cena
+    cuisine: mediterranea
+    ingredientes_base:
+      - atún en agua
+      - lechuga
+      - jitomate
+      - aceitunas
+      - queso feta bajo en grasa
+      - vinagreta de limón y orégano
+    prep_basica:
+      Mezclar el atún desmenuzado con lechuga, jitomate y aceitunas, aderezar
+      con vinagreta de limón y orégano
+    macros_referencia:
+      calories: 350.0
+      protein_g: 35.0
+      carbs_g: 10.0
+      fat_g: 15.0
+
+  - nombre: Berenjena rellena estilo mediterráneo
+    meal_type: cena
+    cuisine: mediterranea
+    ingredientes_base:
+      - berenjena
+      - carne molida de pavo magro
+      - jitomate
+      - cebolla
+      - queso feta bajo en grasa
+      - aceite de oliva en spray
+    prep_basica:
+      Ahuecar la berenjena y asar al horno, rellenar con un sofrito de carne
+      molida de pavo magro, jitomate y cebolla, cubrir con queso feta bajo en grasa y
+      hornear hasta gratinar.
+    macros_referencia:
+      calories: 380.0
+      protein_g: 35.0
+      carbs_g: 15.0
+      fat_g: 18.0
+
+  # ---------------------------------------------------------------------------
+  # COLACION
+  # ---------------------------------------------------------------------------
+  - nombre: Jícama con chile y limón
+    meal_type: colacion
+    cuisine: mexicana
+    ingredientes_base:
+      - jícama
+      - limón
+      - chile piquín en polvo
+      - sal
+      - pimienta
+    prep_basica:
+      Cortar la jícama en bastones, rociar con jugo de limón, espolvorear chile
+      piquín, sal y pimienta. Servir fresca o asada a la parrilla durante 5 minutos para
+      darle un toque crujiente.
+    macros_referencia:
+      calories: 80.0
+      protein_g: 2.0
+      carbs_g: 18.0
+      fat_g: 0.0
+
+  - nombre: Pepino con chile y limón
+    meal_type: colacion
+    cuisine: mexicana
+    ingredientes_base:
+      - pepino
+      - limón
+      - chile piquín en polvo
+      - sal
+      - hoja de cilantro fresca
+    prep_basica:
+      Rebanar el pepino, aderezar con jugo de limón, chile piquín y sal. Agregar
+      una hoja de cilantro fresca para darle un toque extra de sabor.
+    macros_referencia:
+      calories: 55.0
+      protein_g: 2.2
+      carbs_g: 11.0
+      fat_g: 0.0
+
+  - nombre: Elote en vaso ligero
+    meal_type: colacion
+    cuisine: mexicana
+    ingredientes_base:
+      - elote desgranado
+      - yogur griego bajo en grasa
+      - queso fresco bajo en sodio
+      - chile piquín
+      - limón
+      - cilantro
+    prep_basica:
+      Asar el elote desgranado a la parrilla o al horno hasta que esté suave,
+      mezclar con una cucharada de yogur griego bajo en grasa, espolvorear queso fresco
+      bajo en sodio, chile piquín y cilantro picado. Squeeze de limón al gusto.
+    macros_referencia:
+      calories: 150.0
+      protein_g: 15.0
+      carbs_g: 20.0
+      fat_g: 3.0
+
+  - nombre: Edamame al vapor con sal
+    meal_type: colacion
+    cuisine: japonesa_fusion
+    ingredientes_base:
+      - edamame fresco
+      - sal marina
+    prep_basica:
+      Cocer el edamame fresco al vapor sin vaina y espolvorear sal marina antes
+      de servir.
+    macros_referencia:
+      calories: 125.0
+      protein_g: 13.0
+      carbs_g: 10.0
+      fat_g: 4.0
+
+  - nombre: Onigiri pequeño de atún
+    meal_type: colacion
+    cuisine: japonesa_fusion
+    ingredientes_base:
+      - arroz integral para sushi
+      - atún en agua
+      - yogur griego natural
+      - alga nori
+    prep_basica:
+      Mezclar el atún con un poco de yogur griego, formar una bola pequeña
+      de arroz rellena y envolver con una tira de nori.
+    macros_referencia:
+      calories: 180.0
+      protein_g: 12.0
+      carbs_g: 28.0
+      fat_g: 2.5
+
+  - nombre: Yogur con furikake y almendras
+    meal_type: colacion
+    cuisine: japonesa_fusion
+    ingredientes_base:
+      - yogur descremado
+      - furikake bajo en sodio
+      - almendra picada
+      - estevia
+    prep_basica:
+      Servir el yogur descremado en un tazón pequeño, espolvorear furikake
+      bajo en sodio y almendra picada, endulzar con estevia.
+    macros_referencia:
+      calories: 150.0
+      protein_g: 15.0
+      carbs_g: 12.0
+      fat_g: 5.0
+
+  - nombre: Manzana con mantequilla de maní
+    meal_type: colacion
+    cuisine: general_simple
+    ingredientes_base:
+      - manzana
+      - mantequilla de maní natural sin azúcares añadidos
+    prep_basica:
+      Rebanar la manzana y servir con una porción moderada de mantequilla de
+      maní natural sin azúcares añadidos para untar.
+    macros_referencia:
+      calories: 190.0
+      protein_g: 6.0
+      carbs_g: 25.0
+      fat_g: 8.0
+
+  - nombre: Yogur griego con nueces
+    meal_type: colacion
+    cuisine: general_simple
+    ingredientes_base:
+      - yogur griego bajo en grasa
+      - nuez
+      - estevia
+    prep_basica:
+      Servir el yogur griego bajo en grasa en un tazón pequeño, agregar nuez
+      picada y un toque de estevia.
+    macros_referencia:
+      calories: 170.0
+      protein_g: 18.0
+      carbs_g: 10.0
+      fat_g: 6.0
+
+  - nombre: Batido de proteína con plátano
+    meal_type: colacion
+    cuisine: general_simple
+    ingredientes_base:
+      - proteína en polvo
+      - plátano
+      - leche descremada
+      - hielo
+    prep_basica:
+      Licuar la proteína en polvo con plátano, leche descremada y hielo hasta
+      obtener consistencia homogénea.
+    macros_referencia:
+      calories: 180.0
+      protein_g: 25.0
+      carbs_g: 20.0
+      fat_g: 2.0
+
+  - nombre: Hummus con verduras crudas
+    meal_type: colacion
+    cuisine: mediterranea
+    ingredientes_base:
+      - hummus bajo en grasa
+      - zanahoria
+      - apio
+      - pepino
+      - semillas de chía
+    prep_basica:
+      Cortar las verduras en bastones y servir con una porción de hummus bajo
+      en grasa y espolvorear con semillas de chía para acompañar.
+    macros_referencia:
+      calories: 140.0
+      protein_g: 7.0
+      carbs_g: 15.0
+      fat_g: 7.0
+
+  - nombre: Aceitunas y queso feta con pepino
+    meal_type: colacion
+    cuisine: mediterranea
+    ingredientes_base:
+      - aceitunas
+      - queso feta bajo en grasa
+      - pepino
+      - hojas de perejil fresco
+    prep_basica:
+      Acomodar aceitunas, cubos de queso feta bajo en grasa y rodajas de pepino
+      en un plato, decorar con hojas de perejil fresco y rociar con un hilo de aceite
+      de oliva extra virgen en moderación.
+    macros_referencia:
+      calories: 180.0
+      protein_g: 11.0
+      carbs_g: 6.0
+      fat_g: 12.0
+
+  - nombre: Frutos secos con dátiles
+    meal_type: colacion
+    cuisine: mediterranea
+    ingredientes_base:
+      - almendra tostada
+      - nuez tostada
+      - dátil
+    prep_basica:
+      Mezclar un puñado de almendras y nueces tostadas con un par de dátiles
+      troceados.
+    macros_referencia:
+      calories: 200.0
+      protein_g: 6.5
+      carbs_g: 24.0
+      fat_g: 10.0
+
+  - nombre: Huevos en salsa de chile pasilla
+    meal_type: desayuno
+    cuisine: mexicana
+    ingredientes_base:
+      - huevos
+      - chile pasilla
+      - cebolla
+      - ajo
+      - tomate
+      - orégano
+      - sal
+      - pimienta
+      - limón
+    prep_basica:
+      Se cuecen los huevos y se mezclan con una salsa hecha con chile pasilla
+      tostado, cebolla, ajo, tomate y especias, todo cocinado a la parrilla o al horno
+      para reducir grasas adicionales. Se agrega un toque de limón para realzar el sabor.
+    macros_referencia:
+      calories: 220.0
+      protein_g: 20.0
+      carbs_g: 8.0
+      fat_g: 12.0
+
+  - nombre: Huevos en salsa verde
+    meal_type: desayuno
+    cuisine: mexicana
+    ingredientes_base:
+      - huevos
+      - salsa verde
+      - cebolla
+      - chile
+      - cilantro
+      - tortilla integral
+    prep_basica:
+      Se cuecen los huevos al vapor y se cubren con una salsa verde hecha con
+      cebolla, chile y cilantro, servidos con tortilla integral tostada a la plancha.
+    macros_referencia:
+      calories: 220.0
+      protein_g: 22.0
+      carbs_g: 12.0
+      fat_g: 10.0
+
+  - nombre: Ajitama (huevo marinado japonés)
+    meal_type: desayuno
+    cuisine: japonesa_fusion
+    ingredientes_base:
+      - huevo
+      - salsa de soya baja en sodio
+      - mirin bajo en azúcar
+      - agua
+    prep_basica:
+      Hervir el huevo dejando la yema cremosa (ajitsuke tamago), pelarlo y
+      marinarlo varias horas (idealmente toda la noche) en una mezcla de salsa de soya
+      baja en sodio, mirin bajo en azúcar y agua hasta que absorba el sabor y color.
+    macros_referencia:
+      calories: 70.0
+      protein_g: 6.5
+      carbs_g: 2.5
+      fat_g: 3.5

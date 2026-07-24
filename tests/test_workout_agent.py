@@ -31,6 +31,7 @@ def make_goal(**overrides) -> GoalData:
         equipment_available=EquipmentLevel.casa,
         experience_level=ExperienceLevel.principiante,
         meal_days=3,
+        wants_snack=False,
         cuisine_preferences=["mexican"],
         current_weight_kg=80,
         height_cm=175,
@@ -169,3 +170,131 @@ def test_one_or_two_day_plans_allow_identical_days():
     # Not asserting equality (that's merely *permitted*, not required) - just
     # confirming both days are valid and non-empty per the earlier plan-validity check.
     assert day1 and day2
+
+
+# --- Evidence integration (Phase 1: reps/rest backed by curated science) ----
+
+from agentic_training_app.ai.workout_agent import (  # noqa: E402
+    GOAL_TYPE_SCHEME,
+    REST_MAX_SECONDS,
+    SETS_MAX,
+    _effective_scheme_and_evidence,
+    assign_sets_reps,
+)
+
+
+def test_effective_scheme_uses_matched_evidence():
+    from agentic_training_app.ai.training_evidence import select_evidence
+    from agentic_training_app.ai.workout_agent import REST_MAX_SECONDS
+
+    scheme, cards = _effective_scheme_and_evidence("gain_muscle", "intermedio")
+    assert cards  # evidence matched
+    # Corpus-agnostic: the effective scheme's reps/rest must come from the
+    # PRIMARY matched card (first from select_evidence), clamped for rest.
+    primary = select_evidence("reps_rest", "gain_muscle", "intermedio")[0]
+    assert cards[0].id == primary.id
+    p = primary.parametros
+    if p.reps_min and p.reps_max:
+        assert scheme["reps"] == f"{p.reps_min}-{p.reps_max}"
+    if p.rest_seconds:
+        assert scheme["rest_seconds"] == min(p.rest_seconds, REST_MAX_SECONDS)
+    assert scheme["sets"] == GOAL_TYPE_SCHEME["gain_muscle"]["sets"]  # sets not evidence-driven
+
+
+def test_effective_scheme_falls_back_when_no_evidence(monkeypatch):
+    monkeypatch.setattr(
+        "agentic_training_app.ai.workout_agent.select_evidence",
+        lambda dimension, goal_type, level: [],
+    )
+    scheme, cards = _effective_scheme_and_evidence("gain_muscle", "intermedio")
+    assert cards == []
+    assert scheme == GOAL_TYPE_SCHEME["gain_muscle"]  # untouched prior
+
+
+def test_effective_scheme_clamps_misauthored_rest(monkeypatch):
+    from agentic_training_app.ai.training_evidence import EvidenceCard, EvidenceCita, EvidenceParams
+
+    bad_card = EvidenceCard(
+        id="bad",
+        dimension="reps_rest",
+        goal_types=["gain_muscle"],
+        niveles=["intermedio"],
+        afirmacion="rest absurdly long",
+        parametros=EvidenceParams(reps_min=6, reps_max=12, rest_seconds=9999),
+        cita=EvidenceCita(titulo="X"),
+    )
+    monkeypatch.setattr(
+        "agentic_training_app.ai.workout_agent.select_evidence",
+        lambda dimension, goal_type, level: [bad_card],
+    )
+    scheme, _ = _effective_scheme_and_evidence("gain_muscle", "intermedio")
+    assert scheme["rest_seconds"] == REST_MAX_SECONDS  # clamped, never 9999
+
+
+def test_workout_plan_carries_evidence_sources_and_note_tags():
+    # Garbage LLM -> deterministic path; evidence still attaches because it's
+    # code-level, not LLM-dependent.
+    goal = make_goal(goal_type=GoalType.gain_muscle, experience_level=ExperienceLevel.intermedio,
+                     equipment_available=EquipmentLevel.gym_completo)
+    result = run_workout_agent(goal, llm=FakeModel([]))
+    _assert_plan_is_valid(result, goal)
+
+    from agentic_training_app.ai.training_evidence import select_evidence
+
+    assert result.evidence_sources  # non-empty
+    source_ids = {c.id for c in result.evidence_sources}
+    dims = {c.dimension for c in result.evidence_sources}
+    # Both the split (propose_split) and reps_rest (assign_sets_reps) evidence
+    # are accumulated onto the plan.
+    assert "reps_rest" in dims and "split" in dims
+    reps_primary = select_evidence("reps_rest", "gain_muscle", "intermedio")[0]
+    split_primary = select_evidence("split", "gain_muscle", "intermedio")[0]
+    assert reps_primary.id in source_ids
+    assert split_primary.id in source_ids
+    # Every surfaced citation has a real title + DOI.
+    assert all(c.titulo and c.doi for c in result.evidence_sources)
+    # Evidence-driven reps (from the reps_rest primary) reached every exercise
+    # via the deterministic fallback path.
+    expected_reps = f"{reps_primary.parametros.reps_min}-{reps_primary.parametros.reps_max}"
+    assert all(e.reps == expected_reps for e in result.exercises)
+    # Each exercise's notes carry a compact citation tag.
+    assert all(e.notes and "[Ref:" in e.notes for e in result.exercises)
+
+
+def test_evidence_sources_dedupe_across_nodes():
+    # A card shared by split and reps_rest (same id) would only appear once;
+    # more generally, no duplicate ids in evidence_sources.
+    goal = make_goal(goal_type=GoalType.gain_muscle, experience_level=ExperienceLevel.intermedio,
+                     equipment_available=EquipmentLevel.gym_completo)
+    result = run_workout_agent(goal, llm=FakeModel([]))
+    ids = [c.id for c in result.evidence_sources]
+    assert len(ids) == len(set(ids))  # no duplicates
+
+
+def test_no_evidence_goal_keeps_locked_scheme_and_empty_sources(monkeypatch):
+    monkeypatch.setattr(
+        "agentic_training_app.ai.workout_agent.select_evidence",
+        lambda dimension, goal_type, level: [],
+    )
+    goal = make_goal(goal_type=GoalType.gain_muscle, equipment_available=EquipmentLevel.gym_completo)
+    result = run_workout_agent(goal, llm=FakeModel([]))
+    assert result.evidence_sources == []
+    # Falls back to the locked gain_muscle prior ("6-10").
+    assert all(e.reps == "6-10" for e in result.exercises)
+    assert all(e.notes is None or "[Ref:" not in e.notes for e in result.exercises)
+
+
+def test_assign_sets_reps_clamps_llm_output_to_bounds():
+    goal = make_goal(goal_type=GoalType.gain_muscle, experience_level=ExperienceLevel.intermedio)
+    state = {
+        "goal": goal,
+        "assignments": [
+            {"day_index": 1, "order_in_day": 1, "grupo_muscular": "pecho", "exercise_nombre": "X"},
+        ],
+    }
+    # LLM returns absurd sets/rest -> must be clamped to sane bounds.
+    llm = FakeModel([json.dumps([{"index": 0, "sets": 99, "reps": "8-12", "rest_seconds": 9999, "notes": "cue"}])])
+    out = assign_sets_reps(state, llm)
+    entry = out["workout"][0]
+    assert entry["sets"] == SETS_MAX
+    assert entry["rest_seconds"] == REST_MAX_SECONDS

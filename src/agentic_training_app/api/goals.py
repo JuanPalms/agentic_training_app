@@ -67,6 +67,24 @@ def get_meal_planner_fn() -> Callable[[contracts.GoalData], contracts.MealPlanRe
     return generate_meal_plan
 
 
+def _is_workout_generation_error(exc: Exception) -> bool:
+    """True for ai-engineer's own, well-understood R2 failure mode
+    (`WorkoutGenerationError`) - safe to surface `str(exc)` to the client for
+    these, per AI_NOTES.md's recommendation. Any other exception (Bedrock
+    outage, etc.) keeps the generic message so internals aren't leaked."""
+    from agentic_training_app.ai.workout_agent import WorkoutGenerationError
+
+    return isinstance(exc, WorkoutGenerationError)
+
+
+def _is_meal_plan_generation_error(exc: Exception) -> bool:
+    """Same reasoning as `_is_workout_generation_error`, for R3/R5's
+    `MealPlanGenerationError` (covers `RecipeCorpusEmptyError`)."""
+    from agentic_training_app.ai.meal_planner import MealPlanGenerationError
+
+    return isinstance(exc, MealPlanGenerationError)
+
+
 # --- helpers ----------------------------------------------------------------
 
 
@@ -94,6 +112,7 @@ def _to_goal_data(goal: Goal) -> contracts.GoalData:
         equipment_available=contracts.EquipmentLevel(goal.equipment_available.value),
         experience_level=contracts.ExperienceLevel(goal.experience_level.value),
         meal_days=goal.meal_days,
+        wants_snack=goal.wants_snack,
         cuisine_preferences=list(goal.cuisine_preferences),
         current_weight_kg=goal.current_weight_kg,
         height_cm=goal.height_cm,
@@ -124,7 +143,11 @@ def _persist_workout_plan(
             ),
         )
 
-    workout_plan = WorkoutPlan(goal_id=goal.id, days_count=result.days_count)
+    workout_plan = WorkoutPlan(
+        goal_id=goal.id,
+        days_count=result.days_count,
+        evidence_sources=[c.model_dump() for c in result.evidence_sources],
+    )
     session.add(workout_plan)
     session.commit()
     session.refresh(workout_plan)
@@ -207,11 +230,18 @@ def _persist_meal_plan(
     session.refresh(meal_plan)
 
     for entry in result.meals:
-        # Dedup by pinecone_id (ARCHITECTURE.md 4.2 - either dedup or
-        # always-insert is acceptable; dedup avoids re-storing identical base
-        # recipe data every time the same corpus entry is served again).
+        # Dedup by (name, cuisine) rather than pinecone_id (ARCHITECTURE.md
+        # 4.2 - either dedup or always-insert is acceptable; dedup avoids
+        # re-storing identical base recipe data every time the same recipe is
+        # served again). pinecone_id is now optional (Draft v8, contracts.py)
+        # so it can no longer serve as a reliable dedup key - multiple
+        # distinct recipes could all have `pinecone_id=None`, and matching on
+        # `Recipe.pinecone_id == None` would incorrectly collapse them into a
+        # single row via SQL's `IS NULL` semantics.
         recipe_row = session.exec(
-            select(Recipe).where(Recipe.pinecone_id == entry.pinecone_id)
+            select(Recipe)
+            .where(Recipe.name == entry.name)
+            .where(Recipe.cuisine == entry.cuisine)
         ).first()
         if recipe_row is None:
             recipe_row = Recipe(
@@ -224,7 +254,9 @@ def _persist_meal_plan(
                 base_carbs_g=entry.base_carbs_g,
                 base_fat_g=entry.base_fat_g,
                 nutrition_source=entry.nutrition_source,
-                ingredients_summary=entry.ingredients_summary,
+                # Base (dedup-safe) ingredient list on the shared Recipe row;
+                # the per-slot adapted list goes on the Meal row below.
+                ingredients_summary=entry.base_ingredients_summary,
             )
             session.add(recipe_row)
             session.commit()
@@ -236,10 +268,15 @@ def _persist_meal_plan(
                 recipe_id=recipe_row.id,
                 day_index=entry.day_index,
                 slot=entry.slot,
+                recipe_catalog_nombre=entry.recipe_catalog_nombre,
+                is_generated=entry.is_generated,
                 adapted_kcal=entry.adapted_kcal,
                 adapted_protein_g=entry.adapted_protein_g,
                 adapted_carbs_g=entry.adapted_carbs_g,
                 adapted_fat_g=entry.adapted_fat_g,
+                # Per-slot adapted ingredient list + prep steps (see Meal model).
+                ingredients_summary=entry.ingredients_summary,
+                prep_text=entry.prep_text,
                 adaptation_notes=entry.adaptation_notes,
             )
         )
@@ -260,6 +297,7 @@ def _workout_plan_to_read(session: Session, workout_plan: WorkoutPlan) -> Workou
         goal_id=workout_plan.goal_id,
         created_at=workout_plan.created_at,
         days_count=workout_plan.days_count,
+        evidence_sources=workout_plan.evidence_sources or [],
         exercises=[
             {
                 "day_index": wpe.day_index,
@@ -293,10 +331,14 @@ def _meal_plan_to_read(session: Session, meal_plan: MealPlan) -> MealPlanRead:
             {
                 "day_index": meal.day_index,
                 "slot": meal.slot,
+                "recipe_catalog_nombre": meal.recipe_catalog_nombre,
+                "is_generated": meal.is_generated,
                 "adapted_kcal": meal.adapted_kcal,
                 "adapted_protein_g": meal.adapted_protein_g,
                 "adapted_carbs_g": meal.adapted_carbs_g,
                 "adapted_fat_g": meal.adapted_fat_g,
+                "ingredients_summary": meal.ingredients_summary,
+                "prep_text": meal.prep_text,
                 "adaptation_notes": meal.adaptation_notes,
                 "recipe": recipe,
             }
@@ -322,6 +364,7 @@ def _goal_to_read(session: Session, goal: Goal) -> GoalRead:
         equipment_available=goal.equipment_available,
         experience_level=goal.experience_level,
         meal_days=goal.meal_days,
+        wants_snack=goal.wants_snack,
         cuisine_preferences=goal.cuisine_preferences,
         current_weight_kg=goal.current_weight_kg,
         height_cm=goal.height_cm,
@@ -373,12 +416,17 @@ def create_goal(
     logger.info("workout_agent.start", extra={"run_id": run_id, "goal_id": goal.id})
     try:
         workout_result = run_workout_agent(goal_data)
-    except Exception:
+    except Exception as exc:
         logger.exception(
             "workout_agent.failed",
             extra={"run_id": run_id, "goal_id": goal.id, "elapsed_s": time.monotonic() - t0},
         )
-        raise HTTPException(status_code=502, detail="Workout plan generation failed") from None
+        detail = (
+            f"Workout plan generation failed: {exc}"
+            if _is_workout_generation_error(exc)
+            else "Workout plan generation failed"
+        )
+        raise HTTPException(status_code=502, detail=detail) from None
     logger.info(
         "workout_agent.end",
         extra={"run_id": run_id, "goal_id": goal.id, "elapsed_s": time.monotonic() - t0},
@@ -388,12 +436,17 @@ def create_goal(
     logger.info("meal_planner.start", extra={"run_id": run_id, "goal_id": goal.id})
     try:
         meal_result = generate_meal_plan(goal_data)
-    except Exception:
+    except Exception as exc:
         logger.exception(
             "meal_planner.failed",
             extra={"run_id": run_id, "goal_id": goal.id, "elapsed_s": time.monotonic() - t1},
         )
-        raise HTTPException(status_code=502, detail="Meal plan generation failed") from None
+        detail = (
+            f"Meal plan generation failed: {exc}"
+            if _is_meal_plan_generation_error(exc)
+            else "Meal plan generation failed"
+        )
+        raise HTTPException(status_code=502, detail=detail) from None
     logger.info(
         "meal_planner.end",
         extra={"run_id": run_id, "goal_id": goal.id, "elapsed_s": time.monotonic() - t1},

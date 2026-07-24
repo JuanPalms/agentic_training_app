@@ -1,0 +1,210 @@
+## Corpus curado de evidencia científica para la programación de rutinas (R2).
+## Alimenta las decisiones de repeticiones y descanso (dimension: reps_rest) y,
+## en una fase posterior, la distribución semanal de grupos musculares
+## (dimension: split). NO decide QUÉ ejercicios se usan - eso sigue siendo
+## exclusivo de catalogo_ejercicios.yaml.
+##
+## PROCEDENCIA: generado por `evidence_builder.py` minando el corpus Pinecone
+## `training-science` (12 PDFs ingeridos), con las citas tomadas de los
+## sidecars <paper>.pdf.meta.yaml VERIFICADOS por un humano (todas
+## citation_verified=true). Revisado y promovido manualmente: se descartó una
+## ficha de entrenamiento por intervalos (cardio, no aplica a reps/descanso de
+## fuerza) y se limpiaron artefactos de extracción en los nombres de autores.
+##
+## Vocabularios fijos:
+## dimension:  reps_rest | split
+## goal_types: lose_weight, gain_muscle, recomposition  (subconjunto aplicable)
+## niveles:    principiante, intermedio, avanzado        (subconjunto aplicable)
+##
+## Prioridad: cuando varias fichas aplican a un mismo (goal_type, nivel), la
+## PRIMERA en este archivo se toma como la recomendación primaria de parámetros;
+## las demás se adjuntan como respaldo adicional.
+
+fichas:
+  # ---------------------------------------------------------------------------
+  # LOSE_WEIGHT (déficit calórico, preservar masa magra)
+  # ---------------------------------------------------------------------------
+  - id: lose_weight-reps_rest-1
+    dimension: reps_rest
+    goal_types: [lose_weight]
+    niveles: [principiante, intermedio, avanzado]
+    afirmacion: >-
+      Durante un déficit calórico, mantener el entrenamiento de fuerza con
+      rangos de 6-15 repeticiones (y volumen suficiente) preserva la masa magra
+      mientras se pierde grasa.
+    parametros:
+      reps_min: 6
+      reps_max: 15
+    cita:
+      titulo: "Lean mass sparing in resistance-trained athletes during caloric restriction: the role of resistance training volume"
+      autores: "C. Roth, B. J. Schoenfeld, M. Behringer"
+      anio: 2022
+      fuente: "European Journal of Applied Physiology"
+      doi: "10.1007/s00421-022-04896-5"
+
+  - id: lose_weight-reps_rest-2
+    dimension: reps_rest
+    goal_types: [lose_weight]
+    niveles: [principiante, intermedio, avanzado]
+    afirmacion: >-
+      Descansos entre series de hasta ~60 segundos son suficientes para
+      sostener el entrenamiento en fases de pérdida de grasa sin comprometer
+      las adaptaciones.
+    parametros:
+      rest_seconds: 60
+    cita:
+      titulo: "American College of Sports Medicine Position Stand. Resistance Training Prescription for Muscle Function, Hypertrophy, and Physical Performance in Healthy Adults: An Overview of Reviews"
+      autores: "Brad S. Currier, Alysha C. D'Souza, Maria A. Fiatarone Singh, Caroline V. Lowisz, Eric S. Rawson, Brad J. Schoenfeld, Abbie E. Smith-Ryan, Jeremy P. Steen, Gwendolyn A. Thomas, N. Travis Triplett, Tyrone A. Washington, Timothy J. Werner, Stuart M. Phillips"
+      anio: 2026
+      fuente: "Medicine & Science in Sports & Exercise"
+      doi: "10.1249/MSS.0000000000003897"
+
+  # ---------------------------------------------------------------------------
+  # GAIN_MUSCLE (hipertrofia)
+  # ---------------------------------------------------------------------------
+  - id: gain_muscle-reps_rest-1
+    dimension: reps_rest
+    goal_types: [gain_muscle]
+    niveles: [principiante, intermedio, avanzado]
+    afirmacion: >-
+      Para hipertrofia muscular, series de 8-12 repeticiones por ejercicio con
+      intervalos de descanso de 120-180 s son un esquema efectivo y respaldado.
+    parametros:
+      reps_min: 8
+      reps_max: 12
+      rest_seconds: 150
+    cita:
+      titulo: "Comparison of Traditional and Advanced Resistance Training Paradigms on Muscle Hypertrophy in Trained Individuals: A Systematic Review and Meta-Analysis"
+      autores: "Pedro A. B. Fonseca, Bernardo N. Ide, Dustin J. Oranchuk, Moacir Marocolo, Mário A. M. Simim, Michael D. Roberts, Gustavo R. Mota"
+      anio: 2023
+      fuente: "Translational Sports Medicine"
+      doi: "10.1155/2023/9507977"
+
+  - id: gain_muscle-reps_rest-2
+    dimension: reps_rest
+    goal_types: [gain_muscle]
+    niveles: [principiante, intermedio, avanzado]
+    afirmacion: >-
+      Intervalos de descanso cortos (≤60 s) pueden ser tan efectivos como los
+      más largos para la hipertrofia cuando el volumen se mantiene, útil para
+      sesiones más densas.
+    parametros:
+      rest_seconds: 60
+    cita:
+      titulo: "American College of Sports Medicine Position Stand. Resistance Training Prescription for Muscle Function, Hypertrophy, and Physical Performance in Healthy Adults: An Overview of Reviews"
+      autores: "Brad S. Currier, Alysha C. D'Souza, Maria A. Fiatarone Singh, Caroline V. Lowisz, Eric S. Rawson, Brad J. Schoenfeld, Abbie E. Smith-Ryan, Jeremy P. Steen, Gwendolyn A. Thomas, N. Travis Triplett, Tyrone A. Washington, Timothy J. Werner, Stuart M. Phillips"
+      anio: 2026
+      fuente: "Medicine & Science in Sports & Exercise"
+      doi: "10.1249/MSS.0000000000003897"
+
+  - id: gain_muscle-reps_rest-3
+    dimension: reps_rest
+    goal_types: [gain_muscle]
+    niveles: [principiante, intermedio, avanzado]
+    afirmacion: >-
+      Rangos de 8-12 repeticiones con 60-90 s de descanso entre series son una
+      recomendación de consenso para el desarrollo muscular en adultos sanos.
+    parametros:
+      reps_min: 8
+      reps_max: 12
+      rest_seconds: 75
+    cita:
+      titulo: "Dietary Recommendations for Body Mass and Composition Manipulation in Male and Female Athletes: a Scoping Review of Consensus Statements, Position Stands and Practice Guidelines from International Expert Groups"
+      autores: "Lauren V. Delany, Nessan Costello, Ben Jones, Susan H. Backhouse"
+      anio: 2025
+      fuente: "Sports Medicine"
+      doi: "10.1007/s40279-025-02285-4"
+
+  # ---------------------------------------------------------------------------
+  # RECOMPOSITION (recomposición corporal - entrena como hipertrofia)
+  # ---------------------------------------------------------------------------
+  - id: recomposition-reps_rest-1
+    dimension: reps_rest
+    goal_types: [recomposition]
+    niveles: [principiante, intermedio, avanzado]
+    afirmacion: >-
+      Para recomposición, entrenar como para hipertrofia (8-12 repeticiones,
+      descanso de 120-180 s) maximiza el estímulo muscular mientras la dieta
+      gestiona la grasa.
+    parametros:
+      reps_min: 8
+      reps_max: 12
+      rest_seconds: 150
+    cita:
+      titulo: "Comparison of Traditional and Advanced Resistance Training Paradigms on Muscle Hypertrophy in Trained Individuals: A Systematic Review and Meta-Analysis"
+      autores: "Pedro A. B. Fonseca, Bernardo N. Ide, Dustin J. Oranchuk, Moacir Marocolo, Mário A. M. Simim, Michael D. Roberts, Gustavo R. Mota"
+      anio: 2023
+      fuente: "Translational Sports Medicine"
+      doi: "10.1155/2023/9507977"
+
+  - id: recomposition-reps_rest-2
+    dimension: reps_rest
+    goal_types: [recomposition]
+    niveles: [principiante, intermedio, avanzado]
+    afirmacion: >-
+      Rangos de 8-12 repeticiones con 60-90 s de descanso son una recomendación
+      de consenso para fuerza e hipertrofia en adultos sanos, aplicable a la
+      recomposición.
+    parametros:
+      reps_min: 8
+      reps_max: 12
+      rest_seconds: 75
+    cita:
+      titulo: "American College of Sports Medicine Position Stand. Resistance Training Prescription for Muscle Function, Hypertrophy, and Physical Performance in Healthy Adults: An Overview of Reviews"
+      autores: "Brad S. Currier, Alysha C. D'Souza, Maria A. Fiatarone Singh, Caroline V. Lowisz, Eric S. Rawson, Brad J. Schoenfeld, Abbie E. Smith-Ryan, Jeremy P. Steen, Gwendolyn A. Thomas, N. Travis Triplett, Tyrone A. Washington, Timothy J. Werner, Stuart M. Phillips"
+      anio: 2026
+      fuente: "Medicine & Science in Sports & Exercise"
+      doi: "10.1249/MSS.0000000000003897"
+
+  # ---------------------------------------------------------------------------
+  # SPLIT (distribución semanal de grupos musculares - Fase 2)
+  # Informan `propose_split`: no llevan reps/rest, solo guía cualitativa de
+  # frecuencia/distribución. Señal accionable clave: ~2x/semana por grupo.
+  # ---------------------------------------------------------------------------
+  - id: lose_weight-split-1
+    dimension: split
+    goal_types: [lose_weight]
+    niveles: [principiante, intermedio, avanzado]
+    afirmacion: >-
+      Entrena cada grupo muscular al menos 2 veces por semana; repartir el
+      volumen en más sesiones ayuda a preservar la masa magra durante la
+      pérdida de grasa.
+    parametros: {}
+    cita:
+      titulo: "Lean mass sparing in resistance-trained athletes during caloric restriction: the role of resistance training volume"
+      autores: "C. Roth, B. J. Schoenfeld, M. Behringer"
+      anio: 2022
+      fuente: "European Journal of Applied Physiology"
+      doi: "10.1007/s00421-022-04896-5"
+
+  - id: gain_muscle-split-1
+    dimension: split
+    goal_types: [gain_muscle]
+    niveles: [principiante, intermedio, avanzado]
+    afirmacion: >-
+      Entrena cada grupo muscular 2-3 veces por semana; a igualdad de volumen
+      semanal, repartirlo en 2+ sesiones por grupo favorece la hipertrofia
+      frente a concentrarlo en una sola sesión.
+    parametros: {}
+    cita:
+      titulo: "American College of Sports Medicine Position Stand. Resistance Training Prescription for Muscle Function, Hypertrophy, and Physical Performance in Healthy Adults: An Overview of Reviews"
+      autores: "Brad S. Currier, Alysha C. D'Souza, Maria A. Fiatarone Singh, Caroline V. Lowisz, Eric S. Rawson, Brad J. Schoenfeld, Abbie E. Smith-Ryan, Jeremy P. Steen, Gwendolyn A. Thomas, N. Travis Triplett, Tyrone A. Washington, Timothy J. Werner, Stuart M. Phillips"
+      anio: 2026
+      fuente: "Medicine & Science in Sports & Exercise"
+      doi: "10.1249/MSS.0000000000003897"
+
+  - id: recomposition-split-1
+    dimension: split
+    goal_types: [recomposition]
+    niveles: [principiante, intermedio, avanzado]
+    afirmacion: >-
+      Entrena cada grupo muscular 2-3 veces por semana; una frecuencia
+      repartida sostiene el estímulo de hipertrofia mientras la dieta gestiona
+      la grasa.
+    parametros: {}
+    cita:
+      titulo: "American College of Sports Medicine Position Stand. Resistance Training Prescription for Muscle Function, Hypertrophy, and Physical Performance in Healthy Adults: An Overview of Reviews"
+      autores: "Brad S. Currier, Alysha C. D'Souza, Maria A. Fiatarone Singh, Caroline V. Lowisz, Eric S. Rawson, Brad J. Schoenfeld, Abbie E. Smith-Ryan, Jeremy P. Steen, Gwendolyn A. Thomas, N. Travis Triplett, Tyrone A. Washington, Timothy J. Werner, Stuart M. Phillips"
+      anio: 2026
+      fuente: "Medicine & Science in Sports & Exercise"
+      doi: "10.1249/MSS.0000000000003897"

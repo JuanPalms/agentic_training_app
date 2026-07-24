@@ -32,7 +32,13 @@ from agentic_training_app.ai.catalog import (
     satisfies_constraints,
 )
 from agentic_training_app.ai.llm import ChatModel, LLMOutputParseError, call_llm_json, get_chat_model
-from agentic_training_app.schemas.contracts import GoalData, WorkoutExerciseResult, WorkoutPlanResult
+from agentic_training_app.ai.training_evidence import EvidenceCard, select_evidence
+from agentic_training_app.schemas.contracts import (
+    EvidenceCitation,
+    GoalData,
+    WorkoutExerciseResult,
+    WorkoutPlanResult,
+)
 
 # --- Session-duration -> exercise-count mapping (SPEC.md R2 / AC7). ---
 # Rationale (documented in full in AI_NOTES.md): ~10-15 min/exercise including
@@ -45,13 +51,29 @@ EXERCISES_PER_DAY_BY_DURATION: dict[int, int] = {
     120: 10,
 }
 
-# --- Sets/reps/rest scheme per goal_type (SPEC.md R2 step 3), used both as the
-# instruction given to the LLM and as the deterministic repair fallback. ---
+# --- Sets/reps/rest scheme per goal_type (SPEC.md R2 step 3). This is the
+# PRIOR and the deterministic repair fallback. As of the evidence-integration
+# work, a matching card from the curated training-science corpus
+# (`training_evidence.py`) may override the reps/rest of this prior within the
+# physiological bounds below; if no card matches (or the corpus is absent),
+# this scheme is used verbatim, exactly as before - best-effort enrichment,
+# never a hard dependency. `sets` is never evidence-overridden here (the corpus
+# carries rep-range/rest recommendations, not per-exercise set counts). ---
 GOAL_TYPE_SCHEME: dict[str, dict] = {
     "lose_weight": {"sets": 3, "reps": "12-15", "rest_seconds": 45},
     "gain_muscle": {"sets": 4, "reps": "6-10", "rest_seconds": 90},
     "recomposition": {"sets": 3, "reps": "8-12", "rest_seconds": 60},
 }
+
+# Physiological validation bounds - the "within limits" guardrail for the
+# evidence-informed adjustment (the user-chosen "adjust within bounds" model).
+# Any reps/rest/sets that would fall outside these is clamped or replaced by
+# the effective-scheme fallback, so nonsensical values can never reach the
+# user regardless of what the LLM or a mis-authored evidence card produces.
+REST_MIN_SECONDS = 15
+REST_MAX_SECONDS = 300
+SETS_MIN = 1
+SETS_MAX = 6
 
 
 class WorkoutGenerationError(RuntimeError):
@@ -71,6 +93,7 @@ class _State(TypedDict, total=False):
     muscle_split: dict[int, list[str]]
     assignments: list[dict]  # day_index, order_in_day, grupo_muscular, exercise_nombre
     workout: list[dict]  # assignments + sets/reps/rest_seconds/notes
+    evidence_citations: list[EvidenceCitation]  # reps/rest (and later split) backing
 
 
 def _exercises_per_day(session_duration_minutes: int) -> int:
@@ -132,6 +155,23 @@ def propose_split(state: _State, llm: ChatModel) -> _State:
     available_groups = state["available_groups"]
     days = goal.days_per_week_available
 
+    # Phase 2: bias the split toward current training-science evidence
+    # (`split` dimension) - chiefly the ~2x/week per-muscle frequency finding.
+    # Best-effort: no card / no corpus => the prompt/`_default_split` behave
+    # exactly as before. Citations are accumulated onto the plan (deduped with
+    # the reps_rest citations added later by `assign_sets_reps`).
+    split_cards = select_evidence("split", goal.goal_type.value, goal.experience_level.value)
+    _add_citations(state, split_cards)
+    if split_cards:
+        evidence_block = (
+            " Follow current training-science evidence when distributing the groups: "
+            + " ".join(f'"{c.afirmacion}"' for c in split_cards)
+            + " In particular, when the number of training days allows, distribute each major "
+            "muscle group across about two sessions per week rather than only once."
+        )
+    else:
+        evidence_block = ""
+
     system = (
         "You are a strength-training programming assistant. Respond with ONLY a JSON "
         "object, no prose, no markdown fences."
@@ -139,7 +179,7 @@ def propose_split(state: _State, llm: ChatModel) -> _State:
     user = (
         f"Propose a muscle-group split across {days} training day(s) for a goal of type "
         f"'{goal.goal_type.value}'. You may ONLY use these muscle groups (verbatim): "
-        f"{available_groups}. Avoid identical days unless there are only 1-2 training days. "
+        f"{available_groups}. Avoid identical days unless there are only 1-2 training days.{evidence_block} "
         f'Respond as a JSON object mapping day number (as a string, "1".."{days}") to a '
         f'non-empty list of muscle group strings, e.g. {{"1": ["pecho", "espalda"], "2": [...]}}.'
     )
@@ -246,10 +286,97 @@ def assign_exercises(state: _State, llm: ChatModel) -> _State:
     return state
 
 
+def _clamp(value: int, low: int, high: int) -> int:
+    return max(low, min(high, value))
+
+
+def _card_to_citation(card: EvidenceCard) -> EvidenceCitation:
+    """Converts a matched `EvidenceCard` into the `EvidenceCitation` surfaced
+    on `WorkoutPlanResult.evidence_sources`. Shared by `propose_split` (split
+    dimension) and `assign_sets_reps` (reps_rest dimension)."""
+
+    return EvidenceCitation(
+        id=card.id,
+        dimension=card.dimension,
+        afirmacion=card.afirmacion,
+        titulo=card.cita.titulo,
+        autores=card.cita.autores,
+        anio=card.cita.anio,
+        fuente=card.cita.fuente,
+        doi=card.cita.doi,
+    )
+
+
+def _add_citations(state: _State, cards: list[EvidenceCard]) -> None:
+    """Accumulates citations from `cards` onto `state['evidence_citations']`
+    across graph nodes (propose_split then assign_sets_reps both contribute),
+    deduped by card id so the same source isn't listed twice."""
+
+    existing = state.setdefault("evidence_citations", [])
+    seen = {c.id for c in existing}
+    for card in cards:
+        if card.id not in seen:
+            existing.append(_card_to_citation(card))
+            seen.add(card.id)
+
+
+def _short_cite(card: EvidenceCard) -> str:
+    """A compact human-readable citation tag for an exercise's `notes` (e.g.
+    "Schoenfeld et al. 2017"), derived from the card's citation."""
+
+    autores = card.cita.autores or card.cita.titulo
+    first = autores.split(",")[0].strip()
+    if "," in autores or " y " in autores.lower() or "et al" in autores.lower():
+        first = f"{first} et al."
+    anio = f" {card.cita.anio}" if card.cita.anio else ""
+    return f"{first}{anio}"
+
+
+def _effective_scheme_and_evidence(
+    goal_type: str, experience_level: str
+) -> tuple[dict, list[EvidenceCard]]:
+    """Builds the effective sets/reps/rest prior for this Goal by starting from
+    the locked `GOAL_TYPE_SCHEME` and overriding reps/rest with the PRIMARY
+    matching evidence card (the first `select_evidence` returns), if any. The
+    rest override is clamped to the physiological bounds so a mis-authored card
+    can't push it out of range. Returns `(effective_scheme, matched_cards)`;
+    `matched_cards` is empty when no card applies, in which case the scheme is
+    the untouched `GOAL_TYPE_SCHEME` (the pre-evidence behavior)."""
+
+    scheme = dict(GOAL_TYPE_SCHEME[goal_type])
+    cards = select_evidence("reps_rest", goal_type, experience_level)
+    if cards:
+        params = cards[0].parametros
+        if params.reps_min and params.reps_max:
+            scheme["reps"] = f"{params.reps_min}-{params.reps_max}"
+        if params.rest_seconds:
+            scheme["rest_seconds"] = _clamp(params.rest_seconds, REST_MIN_SECONDS, REST_MAX_SECONDS)
+    return scheme, cards
+
+
 def assign_sets_reps(state: _State, llm: ChatModel) -> _State:
     goal = state["goal"]
     assignments = state["assignments"]
-    scheme = GOAL_TYPE_SCHEME[goal.goal_type.value]
+    scheme, cards = _effective_scheme_and_evidence(
+        goal.goal_type.value, goal.experience_level.value
+    )
+
+    # Accumulate the matched reps_rest evidence onto the plan-level citations
+    # (propose_split may have already added split citations), plus a compact
+    # tag for per-exercise notes. Empty when no card matched (best-effort).
+    _add_citations(state, cards)
+    cite_tag = f" [Ref: {_short_cite(cards[0])}]" if cards else ""
+
+    # The evidence block passed to the LLM: the effective prior plus, when
+    # available, the primary card's plain-language claim so the model adjusts
+    # within the evidence rather than improvising.
+    if cards:
+        evidence_block = (
+            f" This scheme is informed by current training-science evidence: "
+            f"\"{cards[0].afirmacion}\" Keep reps and rest consistent with it."
+        )
+    else:
+        evidence_block = ""
 
     system = (
         "You are a strength-training programming assistant. Respond with ONLY a JSON array, "
@@ -265,7 +392,7 @@ def assign_sets_reps(state: _State, llm: ChatModel) -> _State:
         for i, a in enumerate(assignments)
     ]
     user = (
-        f"Goal type: '{goal.goal_type.value}'. Baseline scheme for this goal type: {scheme}. "
+        f"Goal type: '{goal.goal_type.value}'. Baseline scheme for this goal type: {scheme}.{evidence_block} "
         f"For each exercise below, assign sets (int), reps (string, may be a range like '8-12' "
         f"or a scheme like 'AMRAP'), rest_seconds (int), and an optional short `notes` string "
         f"(tempo/cue), consistent with the baseline scheme (some variation across exercises is "
@@ -292,14 +419,24 @@ def assign_sets_reps(state: _State, llm: ChatModel) -> _State:
         reps = entry.get("reps")
         rest_seconds = entry.get("rest_seconds")
         notes = entry.get("notes")
+        # Fall back to the effective (evidence-informed) scheme for any field
+        # the LLM omitted/mangled, then clamp to physiological bounds so the
+        # "adjust within limits" guarantee holds regardless of LLM output.
         if not isinstance(sets, int) or sets <= 0:
             sets = scheme["sets"]
+        sets = _clamp(sets, SETS_MIN, SETS_MAX)
         if not isinstance(reps, str) or not reps.strip():
             reps = scheme["reps"]
         if not isinstance(rest_seconds, int) or rest_seconds <= 0:
             rest_seconds = scheme["rest_seconds"]
+        rest_seconds = _clamp(rest_seconds, REST_MIN_SECONDS, REST_MAX_SECONDS)
         if not isinstance(notes, str) or not notes.strip():
             notes = None
+        # Attach the compact evidence tag so the backing is visible right next
+        # to each exercise (the full citations live on the plan-level
+        # `evidence_sources`).
+        if cite_tag:
+            notes = (notes + cite_tag) if notes else cite_tag.strip()
         workout.append({**a, "sets": sets, "reps": reps, "rest_seconds": rest_seconds, "notes": notes})
 
     state["workout"] = workout
@@ -358,7 +495,11 @@ def validate_and_finalize(state: _State) -> WorkoutPlanResult:
         )
         for item in workout
     ]
-    return WorkoutPlanResult(days_count=days, exercises=exercises)
+    return WorkoutPlanResult(
+        days_count=days,
+        exercises=exercises,
+        evidence_sources=state.get("evidence_citations", []),
+    )
 
 
 def build_graph(llm: ChatModel):

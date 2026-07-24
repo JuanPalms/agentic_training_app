@@ -74,6 +74,7 @@ class GoalData(BaseModel):
     equipment_available: EquipmentLevel
     experience_level: ExperienceLevel
     meal_days: int
+    wants_snack: bool
     cuisine_preferences: list[str]
     current_weight_kg: float
     height_cm: float
@@ -94,22 +95,51 @@ class WorkoutExerciseResult(BaseModel):
     notes: str | None = None
 
 
+class EvidenceCitation(BaseModel):
+    """A scientific-evidence source that informed R2's programming decisions
+    (rep ranges, rest, weekly split). Surfaced on `WorkoutPlanResult` so the
+    plan carries visible backing for *why* its parameters were chosen. Derived
+    from the curated `config/evidencia_entrenamiento.yaml` corpus - never
+    free-text invented by the LLM."""
+
+    id: str
+    dimension: str  # which knob it informed: "reps_rest" | "split"
+    afirmacion: str  # the evidence claim, in plain language
+    titulo: str
+    autores: str | None = None
+    anio: int | None = None
+    fuente: str | None = None
+    doi: str | None = None
+
+
 class WorkoutPlanResult(BaseModel):
     """Output of `run_workout_agent`. `days_count` must equal
-    GoalData.days_per_week_available (AC2)."""
+    GoalData.days_per_week_available (AC2). `evidence_sources` lists the
+    curated scientific-evidence cards that informed this plan's rep/rest (and,
+    later, split) decisions - may be empty if no card matched or the evidence
+    corpus was unavailable (best-effort enrichment, never a hard dependency;
+    the deterministic `GOAL_TYPE_SCHEME` fallback still applies)."""
 
     days_count: int
     exercises: list[WorkoutExerciseResult]
+    evidence_sources: list[EvidenceCitation] = []
 
 
 class MealResult(BaseModel):
-    """One meal slot within a MealPlan, as produced by R3's RAG retrieval +
-    adaptation. `pinecone_id`/`source_cookbook`/`nutrition_source` all originate
-    from R5's ingestion metadata attached to the retrieved corpus entry."""
+    """One meal slot within a MealPlan, as produced by R3's catalog-driven
+    generation (SPEC.md Draft v8, R3 step 3 / AC19). `recipe_catalog_nombre` is
+    the mandatory reference to the `catalogo_recetas_base.yaml` entry this recipe
+    was generated/adapted from - the exclusive source of which recipe is served.
+    `is_generated` confirms this is LLM-adapted content, not a verbatim catalog
+    copy. `pinecone_id`/`source_cookbook` are optional, style-inspiration-only
+    references to R5's ingested corpus (R3 step 3b) - their absence must never
+    fail AC19; R5 never determines recipe selection or macros."""
 
     day_index: int  # 1..days_count
     slot: str  # e.g. "breakfast" / "lunch" / "dinner" / "snack"
-    pinecone_id: str
+    recipe_catalog_nombre: str
+    is_generated: bool
+    pinecone_id: str | None = None
     source_cookbook: str | None = None
     name: str
     cuisine: str
@@ -118,7 +148,17 @@ class MealResult(BaseModel):
     base_carbs_g: float | None = None
     base_fat_g: float | None = None
     nutrition_source: str  # e.g. "llm_estimated" / "nutrition_db_lookup"
+    # The concrete, per-slot ADAPTED ingredient list (with quantities). Varies
+    # per day/slot even for the same base catalog recipe, so backend-developer
+    # persists it on the per-slot `Meal` row, NOT the deduped `Recipe` row.
     ingredients_summary: str | None = None
+    # The base catalog recipe's ingredient list (no quantities), stable across
+    # every serving of the same recipe - persisted on the shared `Recipe` row.
+    base_ingredients_summary: str | None = None
+    # Concrete, per-slot preparation steps produced by R3 step 3c (the LLM's
+    # `prep_text`, or the catalog's `prep_basica` on the deterministic
+    # fallback). Per-slot, so persisted on `Meal`.
+    prep_text: str | None = None
     adapted_kcal: float
     adapted_protein_g: float | None = None
     adapted_carbs_g: float | None = None

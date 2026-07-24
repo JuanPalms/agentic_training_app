@@ -4,6 +4,7 @@ Section 3.4."""
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from sqlalchemy import JSON, Column
 from sqlmodel import Field, Relationship, SQLModel
 
 from agentic_training_app.models.exercise import Exercise
@@ -17,6 +18,12 @@ class WorkoutPlan(SQLModel, table=True):
     goal_id: int = Field(foreign_key="goal.id", unique=True)  # 1:1 with Goal
     created_at: datetime = Field(default_factory=datetime.utcnow)
     days_count: int  # == Goal.days_per_week_available, denormalized for AC2
+    # Scientific-evidence citations that informed this plan's reps/rest (and,
+    # later, weekly split) - a list of EvidenceCitation dicts, stored as JSON
+    # (same pattern as Goal.cuisine_preferences). May be empty when no evidence
+    # card matched the Goal. Plan-level, since one card applies to the whole
+    # plan's (goal_type, experience_level), not per exercise.
+    evidence_sources: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
 
     goal: "Goal" = Relationship(back_populates="workout_plan")
     exercises: list["WorkoutPlanExercise"] = Relationship(
